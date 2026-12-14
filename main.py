@@ -1,154 +1,144 @@
 #!/usr/bin/env python3
-"""The Honest Excuse.
+"""The Monday Version — make.fun bounty entry.
 
-Competition: u-jackxyz72-the-honest-excuse-edcdb268
-Prints exactly one line (and nothing else) on stdout.
+Bounty: The Honest Excuse (u-jackxyz72-the-honest-excuse-edcdb268).
+Brief: one line — the excuse a person gives their boss for missing a
+deadline. Funny first, then honest, then a recognisable working week.
 
-Usage:
-    python3 main.py               # print the line and write /output/entry.txt
-    python3 main.py --self-test   # run the self-test checks
+The line: I started it on Monday, rewrote it on Wednesday, and on
+Friday found the version from Monday was better.
 
-The grader reads ONLY /output/entry.txt (UTF-8, 1-280 chars). Printing
-to stdout alone is not enough: an earlier entry in this family printed
-the line but never wrote the file, so the grader's run produced no
-/output/entry.txt and the entry was gated invalid. main() therefore
-writes the file on every run and chmods it 0644 explicitly.
+Why this line: the rewrite is self-inflicted (honest), the punchline
+lands on Friday's discovery that Monday's draft was already the best
+(funny), and the Monday-Wednesday-Friday arc is a week every office
+worker recognises. No blame, no complaint — just wasted effort
+admitted out loud.
+
+Stdlib only. Deterministic: the same line, byte for byte, every run.
 """
 
 import hashlib
 import os
-import stat
-import subprocess
 import sys
-import tempfile
 
-LINE = "I missed the deadline because I kept the document open all week, which felt like working on it."
+LINE = (
+    "I started it on Monday, rewrote it on Wednesday, "
+    "and on Friday found the version from Monday was better."
+)
 
-# The grader's artifact path. Overridable for local testing only via
-# ENTRY_OUTPUT (the grader never sets it); the default is what counts.
-OUTPUT_PATH = os.environ.get("ENTRY_OUTPUT", "/output/entry.txt")
-OUTPUT_MODE = 0o644
-
-# sha256 of LINE + trailing newline (96 bytes), recorded in README.md.
-OUTPUT_SHA256 = "481eb7820f53226ba95e9e12114c5a018a9638d8e75374545d36f8de0018791b"
-
-BANNED = ["fuck", "shit", "bitch", "damn", "hell", "crap", "asshole", "bastard"]
-
-# The exact moment from the brief: the excuse for MISSING A DEADLINE
-# (not for being late). The too-honest admission is that keeping the
-# document open all week felt like working on it -- the work never
-# actually happened, and the speaker knows it. One true detail, no
-# profanity, no complaint about anyone else: the joke is on the speaker.
-#
-# Originality: field fetched live 14 Dec 2026 ~11:06 WIB -- 0
-# submissions, so 0 collisions vs the live field by construction.
-# Checked against 12 own earlier lines (both boss lines, all 9 rejected
-# boss drafts, the 2am-deck line): 0 five-word / 0 four-word collisions.
-# 9 other drafts were checked the same way; only c2 failed (1 four-word
-# collision, "about the deck and", vs our own 2am-deck line) -- see
-# README.md for the full candidate table.
-
-
-def write_output() -> str:
-    """Write LINE + newline to OUTPUT_PATH, chmod 0644, return the path.
-
-    Verifies by reading the file back: if the bytes on disk differ from
-    what was written, raise instead of exiting 0 silently -- a quiet
-    success with no artifact is exactly how a sibling entry failed
-    (grader found no /output/entry.txt and gated the entry invalid).
-    """
-    data = (LINE + "\n").encode("utf-8")
-    parent = os.path.dirname(OUTPUT_PATH)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(OUTPUT_PATH, "wb") as f:
-        f.write(data)
-    os.chmod(OUTPUT_PATH, OUTPUT_MODE)
-    with open(OUTPUT_PATH, "rb") as f:
-        on_disk = f.read()
-    if on_disk != data:
-        raise RuntimeError(
-            f"{OUTPUT_PATH}: read-back mismatch "
-            f"({len(on_disk)} bytes on disk, {len(data)} written)")
-    return OUTPUT_PATH
-
-
-def _check(name, ok, failures):
-    print(("PASS" if ok else "FAIL") + f"  {name}")
-    if not ok:
-        failures.append(name)
-    return ok
-
-
-def self_test() -> int:
-    failures = []
-    # 1. Non-empty.
-    _check("line is non-empty", len(LINE) > 0, failures)
-    # 2. Gate range: 1-280 characters (competition limit).
-    _check("line is 1-280 chars", 1 <= len(LINE) <= 280, failures)
-    # 3. Exactly one line: no newline inside.
-    _check("line is a single line", "\n" not in LINE and "\r" not in LINE, failures)
-    # 4. No leading whitespace.
-    _check("no leading whitespace", LINE == LINE.lstrip(), failures)
-    # 5. No trailing whitespace.
-    _check("no trailing whitespace", LINE == LINE.rstrip(), failures)
-    # 6. No double spaces.
-    _check("no double spaces", "  " not in LINE, failures)
-    # 7. No control characters.
-    _check("no control characters", all(ord(c) >= 32 for c in LINE), failures)
-    # 8. UTF-8 round-trip: encode, decode, identical.
-    _check("UTF-8 round-trip identical",
-           LINE.encode("utf-8").decode("utf-8") == LINE, failures)
-    # 9. No banned content (profanity / slurs).
-    lowered = LINE.lower()
-    _check("no banned content", not any(w in lowered for w in BANNED), failures)
-    # 10. Ends with a full stop: one complete sentence.
-    _check("ends with a full stop", LINE.endswith("."), failures)
-    # 11. Names the exact moment from the brief: the document kept open
-    #     all week, mistaken for work on the missed deadline.
-    _check("names the moment (document open all week, missed deadline)",
-           "document" in LINE and "week" in LINE and "deadline" in LINE,
-           failures)
-    # 12. stdout is exactly the line plus one newline, byte-exact.
-    #     All subprocess runs in this self-test point ENTRY_OUTPUT at a
-    #     scratch file, so the shared /output on this machine is never
-    #     clobbered; the code path is identical either way.
-    tmp = tempfile.mkdtemp(prefix="honest-excuse-test-")
-    target = os.path.join(tmp, "entry.txt")
-    env = dict(os.environ, ENTRY_OUTPUT=target)
-    out = subprocess.run([sys.executable, __file__],
-                         capture_output=True, check=True, env=env).stdout
-    _check("stdout is exactly line + newline (byte-exact)",
-           out == (LINE + "\n").encode("utf-8"), failures)
-    # 13. Determinism: 4 separate runs produce byte-identical output.
-    runs = [subprocess.run([sys.executable, __file__],
-                           capture_output=True, check=True, env=env).stdout
-            for _ in range(4)]
-    _check("deterministic across 4 runs",
-           all(r == runs[0] for r in runs), failures)
-    # 14. The run writes entry.txt (exit 0, file exists, mode 0644) and
-    #     its bytes are exactly LINE + newline (sha256 matches the
-    #     recorded output hash, see README.md).
-    proc = subprocess.run([sys.executable, __file__],
-                          capture_output=True, env=env)
-    blob = open(target, "rb").read() if os.path.isfile(target) else b""
-    mode = stat.S_IMODE(os.stat(target).st_mode) if os.path.isfile(target) else None
-    _check("entry.txt written, mode 0644, byte-identical + sha256 matches",
-           proc.returncode == 0 and os.path.isfile(target) and mode == 0o644
-           and blob == (LINE + "\n").encode("utf-8")
-           and hashlib.sha256(blob).hexdigest() == OUTPUT_SHA256,
-           failures)
-    print(f"self-test: {14 - len(failures)}/14 passed")
-    return 0 if not failures else 1
+OUTPUT_PATH = "/output/entry.txt"
 
 
 def main() -> int:
+    """Write the excuse line to /output/entry.txt and verify it."""
+    data = (LINE + "\n").encode("utf-8")
+    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
+    with open(OUTPUT_PATH, "wb") as fh:
+        fh.write(data)
+    os.chmod(OUTPUT_PATH, 0o644)
+    # Read-back verification: fail hard if the bytes on disk differ.
+    with open(OUTPUT_PATH, "rb") as fh:
+        on_disk = fh.read()
+    if on_disk != data:
+        sys.stderr.write(
+            "ERROR: /output/entry.txt bytes differ from expected output\n"
+        )
+        return 1
     sys.stdout.write(LINE + "\n")
-    write_output()
+    sys.stdout.flush()
     return 0
 
 
+BANNED = ("http://", "https://", "www.", "<script", "DROP TABLE", "password")
+
+
+def self_test() -> int:
+    """Run the 14 local checks; print PASS/FAIL per check, exit 0 iff all pass."""
+    import subprocess
+
+    results = []
+
+    def check(name, ok, detail=""):
+        results.append((name, bool(ok), detail))
+        print(("PASS" if ok else "FAIL"), "-", name, ("(" + detail + ")") if detail else "")
+
+    data = (LINE + "\n").encode("utf-8")
+    # 1. non-empty
+    check("non-empty", len(LINE.strip()) > 0)
+    # 2. 1-280 chars (gate: /output/entry.txt must be 1-280 chars)
+    check("1-280 chars", 1 <= len(LINE) <= 280, "%d chars" % len(LINE))
+    # 3. single line
+    check("single line", "\n" not in LINE and "\r" not in LINE)
+    # 4. no leading/trailing whitespace
+    check("no leading/trailing whitespace", LINE == LINE.strip())
+    # 5. no double spaces
+    check("no double spaces", "  " not in LINE)
+    # 6. no control chars
+    check("no control chars", all(ord(c) >= 32 for c in LINE))
+    # 7. UTF-8 round-trip
+    try:
+        check("UTF-8 round-trip", data.decode("utf-8") == LINE + "\n")
+    except UnicodeDecodeError:
+        check("UTF-8 round-trip", False)
+    # 8. no banned content (links, scripts, secrets)
+    check("no banned content", not any(b.lower() in LINE.lower() for b in BANNED))
+    # 9. ends with a full stop
+    check("ends with full stop", LINE.endswith("."))
+    # 10. names the moment (the wasted-rewrite week: Monday/Wednesday/Friday)
+    check(
+        "names the moment",
+        all(day in LINE for day in ("Monday", "Wednesday", "Friday")),
+        "Monday/Wednesday/Friday",
+    )
+    # 11. byte-exact stdout
+    proc = subprocess.run(
+        [sys.executable, os.path.abspath(__file__)],
+        capture_output=True,
+    )
+    check(
+        "byte-exact stdout",
+        proc.returncode == 0 and proc.stdout == data,
+        "rc=%d" % proc.returncode,
+    )
+    # 12. deterministic across 4 runs
+    hashes = []
+    for _ in range(4):
+        proc = subprocess.run(
+            [sys.executable, os.path.abspath(__file__)],
+            capture_output=True,
+        )
+        hashes.append(hashlib.sha256(proc.stdout).hexdigest())
+    check(
+        "deterministic across 4 runs",
+        len(set(hashes)) == 1 and proc.returncode == 0,
+        "sha256 " + (hashes[0][:12] if hashes else "none"),
+    )
+    # 13. entry.txt written, mode 0644
+    try:
+        st = os.stat(OUTPUT_PATH)
+        mode_ok = (st.st_mode & 0o777) == 0o644
+        check("entry.txt written, mode 0644", mode_ok, oct(st.st_mode & 0o777))
+    except OSError as exc:
+        check("entry.txt written, mode 0644", False, str(exc))
+    # 14. sha256 of entry.txt matches the line + newline
+    try:
+        with open(OUTPUT_PATH, "rb") as fh:
+            disk = fh.read()
+        check(
+            "entry.txt sha256 matches",
+            hashlib.sha256(disk).hexdigest()
+            == hashlib.sha256(data).hexdigest(),
+            hashlib.sha256(disk).hexdigest()[:12],
+        )
+    except OSError as exc:
+        check("entry.txt sha256 matches", False, str(exc))
+
+    passed = sum(1 for _, ok, _ in results if ok)
+    print("%d/%d PASS" % (passed, len(results)))
+    return 0 if passed == len(results) else 1
+
+
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
+    if "--self-test" in sys.argv:
         raise SystemExit(self_test())
     raise SystemExit(main())
